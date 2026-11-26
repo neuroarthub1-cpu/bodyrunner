@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Body Runner</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0e2a33;--paper:#f4faf7;--ink:#12313b;--mint:#5fd3b0;--sun:#ffcf5c;--coral:#ff7a6b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--paper);font-family:Nunito,system-ui,sans-serif;overflow:hidden}
+#c{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+video{display:none}
+.panel{position:absolute;inset:0;overflow:auto;background:rgba(14,42,51,.97);padding:24px;display:none}
+.panel.on{display:block}
+.wrap{max-width:800px;margin:0 auto}
+h1{font-size:2.2rem;margin:0 0 4px;font-weight:800}
+p.sub{margin:0 0 14px;opacity:.8}
+h2{font-size:1.05rem;margin:20px 0 8px;font-weight:800;color:var(--mint)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:.9rem}
+select,input[type=number]{font:inherit;padding:8px;border-radius:8px;border:0;background:var(--paper);color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--mint)}
+label.k{display:flex;gap:8px;align-items:center;font-weight:700}
+button{font:inherit;font-weight:800;border:0;border-radius:12px;padding:12px 22px;background:var(--sun);color:var(--ink);cursor:pointer}
+button.g{background:#1d4553;color:var(--paper)}
+button:disabled{opacity:.5}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+#hud{position:absolute;top:0;left:0;right:0;padding:12px 16px;display:none;justify-content:space-between;align-items:center;font-weight:800;font-size:1.3rem;pointer-events:none}
+#hud .b{pointer-events:auto;display:flex;gap:8px}
+#hud button{padding:8px 14px;font-size:.9rem}
+#msg{position:absolute;left:0;right:0;top:40%;transform:translateY(-50%);text-align:center;font-size:1.7rem;font-weight:800;pointer-events:none;padding:0 24px;text-shadow:0 2px 8px #000a}
+#msg .bar{width:240px;height:8px;background:#fff3;border-radius:9px;margin:14px auto 0;overflow:hidden}
+#msg .bar i{display:block;height:100%;background:var(--mint)}
+.stat{display:grid;grid-template-columns:1fr auto;gap:6px 24px;max-width:520px;font-weight:700}
+.stat b{color:var(--sun);text-align:right}
+.note{font-size:.85rem;opacity:.75;margin-top:14px}
+.warn{background:#3a2f1a;border-left:4px solid var(--sun);padding:10px 14px;border-radius:8px;font-size:.9rem;margin:0 0 10px}
+</style></head><body>
+<canvas id="c"></canvas><video id="v" playsinline muted></video>
+<div id="hud"><div id="tm"></div><div id="sc"></div><div class="b"><button id="skip" class="g">Skip step</button><button id="pause" class="g">Pause</button><button id="quit" class="g">Exit</button></div></div>
+<div id="msg"></div>
+
+<div id="setup" class="panel on"><div class="wrap">
+<h1>Body Runner</h1>
+<p class="sub">Obstacles run toward you. Jump the boxes, duck the bars and lean or step sideways around the walls. The camera video stays on this device and is never uploaded.</p>
+<p class="warn"><b>Safety:</b> clear a space about 2 m wide, with headroom to jump, and supervise children. Jumping and turning are not suitable for everyone; anyone with balance problems, dizziness or a recent head injury should use the lower-effort settings, or have the turn prompts and jumps switched off by a clinician.</p>
+<h2>Obstacles</h2>
+<div class="grid">
+<label class="k"><input type="checkbox" id="tJump" checked>Boxes (jump)</label>
+<label class="k"><input type="checkbox" id="tDuck" checked>Bars (duck)</label>
+<label class="k"><input type="checkbox" id="tDodge" checked>Walls (lean or step to dodge)</label>
+<label class="k"><input type="checkbox" id="upper">Upper-body mode (shoulders only, e.g. seated)</label>
+<label class="f">Start level (0 easiest, 8 hardest)<select id="lvl"></select></label>
+<label class="k"><input type="checkbox" id="adapt" checked>Adapt level to performance</label>
+<label class="f">Course speed <span id="sv"></span><input type="range" id="spd" min=".6" max="1.4" step=".1" value="1"></label>
+<label class="f">Session length<select id="dur"><option value="60">1 minute</option><option value="120" selected>2 minutes</option><option value="180">3 minutes</option><option value="300">5 minutes</option></select></label>
+</div>
+<h2>Movement sensitivity</h2>
+<div class="grid">
+<label class="f">Jump style<select id="jstyle"><option value=".30">Full jump</option><option value=".15">Small hop</option><option value=".08">Heel raise (lowest effort)</option></select></label>
+<label class="f">Duck depth<select id="dstyle"><option value=".40">Deep crouch</option><option value=".30" selected>Medium</option><option value=".18">Light dip</option></select></label>
+<label class="f">Dodge distance<select id="ddist"><option value=".30">Small lean or step</option><option value=".45" selected>Medium</option><option value=".65">Large step</option></select></label>
+</div>
+<h2>Turn prompts (spoken, not scored)</h2>
+<div class="grid">
+<label class="f">Frequency<select id="turnMode"><option value="off">Off</option><option value="fixed">Fixed interval</option><option value="random">Fixed interval with random variation</option></select></label>
+<label class="f">Interval (seconds)<input type="number" id="tInt" min="12" max="120" value="30"></label>
+<label class="f">Random variation (± %)<input type="number" id="tVar" min="0" max="60" value="30"></label>
+<label class="f">Turn time (seconds)<input type="number" id="tDur" min="3" max="10" value="5"></label>
+<label class="f">Direction<select id="tDir"><option value="random">Random</option><option value="left">Always left</option><option value="right">Always right</option></select></label>
+<label class="f">Maximum turns per session<input type="number" id="tMax" min="1" max="30" value="6"></label>
+<label class="k"><input type="checkbox" id="speech" checked>Speak instructions aloud</label>
+</div>
+<p class="note">No obstacles are sent during a turn. The interval must be at least turn time + 8 s, and shorter values are raised automatically.</p>
+<h2>Pose gates (optional extra difficulty)</h2>
+<div class="grid">
+<label class="f">Pose gate<select id="gate"><option value="0">Off</option><option value="2">After every 2 obstacles</option><option value="3">After every 3 obstacles</option><option value="4">After every 4 obstacles</option><option value="6">After every 6 obstacles</option></select></label>
+<label class="f">Pose set<select id="pbias"><option value="B">Whole body (all poses)</option><option value="L">Left side only</option><option value="R">Right side only</option></select></label>
+<label class="f">Limbs used<select id="plimbs"><option value="AL">Arms and legs</option><option value="A">Arms only</option></select></label>
+<label class="f">Hold time <span id="hv"></span><input type="range" id="hold" min=".5" max="3" step=".5" value="1"></label>
+</div>
+<h2>Display</h2>
+<div class="grid">
+<label class="k"><input type="checkbox" id="cam" checked>Show small camera preview</label>
+<label class="k"><input type="checkbox" id="calm">Calm mode (fewer effects, quieter)</label>
+</div>
+<p style="margin-top:24px"><button id="go" disabled>Loading tracking…</button></p>
+<p class="note" id="status">Stand about 2 m from the camera so your head, shoulders and hips are in view. After a quick check there is a 10 second practice so you can see how your movements are read. Data is a practice log from a webcam, not a validated measure.</p>
+</div></div>
+
+<div id="results" class="panel"><div class="wrap">
+<h1>Session complete</h1><div id="rs" class="stat"></div>
+<p class="note">Practice log from webcam tracking. Adaptive difficulty means totals are not comparable across sessions unless the level is the same. Turn prompts are not scored, and their time is excluded from obstacle time.</p>
+<p style="margin-top:20px;display:flex;gap:10px"><button id="csv">Download CSV</button><button id="again" class="g">Back to settings</button></p>
+</div></div>
+
+<script type="module">
+import {PoseLandmarker,FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+const BASE="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const MODEL="https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+const $=s=>document.querySelector(s);
+const cv=$('#c'),ctx=cv.getContext('2d'),vid=$('#v');
+// Pose indices. View is mirrored: the person's left is on the screen's left.
+const LMI={ls:11,rs:12,le:13,re:14,lw:15,rw:16,lh:23,rh:24,lk:25,rk:26};
+// per level: [course speed (depth units/s), seconds between obstacles, chance an obstacle spans 2 lanes, pose tolerance in degrees]
+const LV=[[.22,4.5,0,38],[.26,4,0,34],[.30,3.5,0,30],[.35,3.1,.1,27],[.40,2.8,.2,24],[.46,2.5,.3,21],[.53,2.2,.35,18],[.61,2.0,.4,15],[.70,1.8,.5,12]];
+// poses: [name, {angle checks}, side, usesLegs]. lsh/rsh = shoulder (0 down, 90 out, 180 up); lel/rel = elbow (180 straight); lhp/rhp = leg out from vertical
+const POSES=[
+ ['Left arm up',{lsh:170,lel:175},'L',0],['Right arm up',{rsh:170,rel:175},'R',0],
+ ['Left arm out',{lsh:90,lel:175},'L',0],['Right arm out',{rsh:90,rel:175},'R',0],
+ ['Left leg out',{lhp:35},'L',1],['Right leg out',{rhp:35},'R',1],
+ ['Left arm up, left leg out',{lsh:170,lel:175,lhp:35},'L',1],['Right arm up, right leg out',{rsh:170,rel:175,rhp:35},'R',1],
+ ['Both arms up',{lsh:170,rsh:170,lel:175,rel:175},'B',0],['T-pose',{lsh:90,rsh:90,lel:175,rel:175},'B',0],
+ ['Left arm up, right arm out',{lsh:170,rsh:90,lel:175,rel:175},'B',0],['Right arm up, left arm out',{rsh:170,lsh:90,lel:175,rel:175},'B',0],
+ ['Star',{lsh:135,rsh:135,lel:175,rel:175,lhp:35,rhp:35},'B',1],['Wide legs, arms out',{lsh:90,rsh:90,lel:175,rel:175,lhp:35,rhp:35},'B',1]];
+const NEU={lsh:10,rsh:10,lhp:5,rhp:5};
+const tolFor=(k,C,tol)=>NEU[k]==null?tol:Math.min(tol,.6*Math.abs(C[k]-NEU[k]));
+const PN={lsh:['lh','ls','le'],rsh:['rh','rs','re'],lel:['ls','le','lw'],rel:['rs','re','rw'],lhp:['ls','lh','lk'],rhp:['rs','rh','rk']};
+const COL={box:'#ffcf5c',bar:'#ff9ec0',wall:'#8fb8ff',gate:'#5fd3b0'},GLY={box:'⇧',bar:'⇩',wall:'⇆'};
+
+$('#lvl').innerHTML=LV.map((_,i)=>`<option value="${i}">${i}</option>`).join('');
+const ids=['tJump','tDuck','tDodge','upper','lvl','adapt','spd','dur','jstyle','dstyle','ddist','turnMode','tInt','tVar','tDur','tDir','tMax','speech','gate','pbias','plimbs','hold','cam','calm'];
+function readCfg(){const c={};ids.forEach(i=>{const e=$('#'+i);c[i]=e.type=='checkbox'?e.checked:e.value});return c}
+try{const s=JSON.parse(localStorage.getItem('bodyRunnerCfg')||'null');if(s)ids.forEach(i=>{const e=$('#'+i);if(s[i]!=null){e.type=='checkbox'?e.checked=s[i]:e.value=s[i]}})}catch(e){}
+const lab=()=>{$('#sv').textContent=$('#spd').value+'x';$('#hv').textContent=$('#hold').value+' s'};lab();$('#spd').oninput=$('#hold').oninput=lab;
+let cfg;
+
+function oneEuro(mc=1.5,beta=8){let px=null,dx=0,pt=0;const a=(c,dt)=>{const r=6.2832*c*dt;return r/(r+1)};
+ return(x,t)=>{if(px===null){px=x;pt=t;return x}const dt=Math.max((t-pt)/1000,.001);pt=t;dx+=a(1,dt)*((x-px)/dt-dx);px+=a(mc+beta*Math.abs(dx),dt)*(x-px);return px}}
+const T={};for(const k in LMI)T[k]={x:.5,y:.5,vis:0,fx:oneEuro(),fy:oneEuro()};
+// P = how the player's body is currently read (lane, jump, duck) against a calibrated standing baseline
+const P={x0:.5,y0:.3,s0:.3,mx:.5,my:.3,lane:1,jump:false,duck:false,ju:0,du:0,lost:0,ignore:false,settle:false,rb:false,px:.5,py:.3,sw0:.2,fs:0,offT:0};
+const A={h:1,up:0};
+let W=640,H=480,pose=null,G={state:'idle'},ac=null;
+
+(async()=>{try{const fs=await FilesetResolver.forVisionTasks(BASE+'/wasm');
+ const mk=d=>PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:'VIDEO',numPoses:1});
+ try{pose=await mk('GPU')}catch(e){pose=await mk('CPU')}
+ $('#go').disabled=false;$('#go').textContent='Start'}catch(e){$('#status').textContent='Tracking model failed to load. Check the internet connection and reload.'}})();
+
+function fit(){const a=vid.videoWidth?vid.videoWidth/vid.videoHeight:4/3;let w=innerWidth,h=w/a;if(h>innerHeight){h=innerHeight;w=h*a}
+ const d=devicePixelRatio||1;W=w;H=h;cv.style.width=w+'px';cv.style.height=h+'px';cv.width=w*d;cv.height=h*d;ctx.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',fit);fit();
+
+function tone(f,d=.1,v=.15){if(!ac||!cfg)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.frequency.value=f;g.gain.setValueAtTime(v*(cfg.calm?.4:1),t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}
+function speak(s){if(!cfg||!cfg.speech||typeof speechSynthesis=='undefined')return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(s);u.rate=.9;speechSynthesis.speak(u)}catch(e){}}
+function track(L,now){if(!L){for(const k in T)T[k].vis=0;return}
+ for(const k in LMI){const l=L[LMI[k]],t=T[k];t.x=t.fx(1-l.x,now);t.y=t.fy(l.y,now);t.vis=l.visibility??0}}
+const msg=(h,p)=>{$('#msg').innerHTML=h+(p!=null?`<div class="bar"><i style="width:${Math.min(100,p*100)}%"></i></div>`:'')};
+const reqKeys=()=>cfg.upper?['ls','rs']:['ls','rs','lh','rh'];
+const px=k=>({x:T[k].x*W,y:T[k].y*H});
+
+// ---- reading the body: lane (lean/step), jump (shoulders rise), duck (shoulders drop) ----
+function baseline(){const a=T.ls,b=T.rs,h=(T.lh.vis>.5&&T.rh.vis>.5&&!cfg.upper);
+ P.x0=P.mx=(a.x+b.x)/2;P.y0=P.my=(a.y+b.y)/2;
+ const sw=Math.hypot((a.x-b.x)*W,(a.y-b.y)*H)/H;
+ P.s0=h?Math.hypot((P.mx-(T.lh.x+T.rh.x)/2)*W,(P.my-(T.lh.y+T.rh.y)/2)*H)/H:sw*1.3;
+ P.s0=Math.max(P.s0,.08);P.sw0=Math.max(sw,.05);P.lane=1;P.offT=0;P.ju=P.du=0;P.jump=P.duck=false;P.lost=0}
+function detect(dt,t){const a=T.ls,b=T.rs;
+ if(a.vis<.5||b.vis<.5){P.lost+=dt;P.jump=P.duck=false;return}P.lost=0;
+ P.mx=(a.x+b.x)/2;P.my=(a.y+b.y)/2;
+ if(P.ignore){P.lane=1;P.jump=P.duck=false;
+  if(P.settle){const sw=Math.hypot((a.x-b.x)*W,(a.y-b.y)*H)/H,sp=Math.hypot((P.mx-P.px)*W/H,P.my-P.py)/Math.max(dt,.001);
+   P.fs=(sw>=.8*P.sw0&&sp<.15)?P.fs+dt:0;if(P.fs>=.3){P.ignore=false;P.rb=true}}
+  P.px=P.mx;P.py=P.my;return}
+ if(P.rb){P.rb=false;P.x0=P.mx;P.y0=P.my;P.lane=1;P.ju=P.du=0;return}
+ const dx=(P.mx-P.x0)*W/H,dy=P.my-P.y0,s=P.s0;
+ if(cfg.tDodge){const th=cfg.ddist*s,h=.6*th;let l=P.lane;
+  if(dx<-th)l=0;else if(dx>th)l=2;else if(l==0&&dx>-h)l=1;else if(l==2&&dx<h)l=1;
+  if(l!=1){P.offT+=dt;if(P.offT>6){P.x0=P.mx;l=1;P.offT=0}}else P.offT=0;P.lane=l}else P.lane=1;
+ const up=-dy>cfg.jthr*s,down=dy>cfg.dthr*s;
+ if(up)P.ju=t+.25;if(down)P.du=t+.25;
+ P.jump=t<P.ju;P.duck=t<P.du;
+ if(!up&&!down&&P.lane==1&&Math.abs(dx)<.5*cfg.ddist*s&&Math.abs(dy)<.3*Math.min(cfg.jthr,cfg.dthr)*s){P.x0+=(P.mx-P.x0)*.01;P.y0+=dy*.01}}
+
+// ---- poses (joint angles, measured in screen pixels so the aspect ratio does not distort them) ----
+function ang(a,b,c){const v1x=a.x-b.x,v1y=a.y-b.y,v2x=c.x-b.x,v2y=c.y-b.y,d=Math.hypot(v1x,v1y)*Math.hypot(v2x,v2y);if(d<1e-6)return NaN;
+ return Math.acos(Math.max(-1,Math.min(1,(v1x*v2x+v1y*v2y)/d)))*57.2958}
+function PA(k){const q=PN[k].map(px),a=ang(q[0],q[1],q[2]);return k.endsWith('hp')?180-a:a}
+function poseCheck(g,dt,t){const C=POSES[g.pi][1],tol=LV[G.level][3];let all=true,es=0,n=0;g.live={};
+ for(const k in C){if(PN[k].some(x=>T[x].vis<.5)){all=false;g.live[k]=false;continue}
+  const e=Math.abs(PA(k)-C[k]);es+=e;n++;const tk=tolFor(k,C,tol);g.live[k]=e<=tk;if(!(e<=tk))all=false}
+ if(n){g.es+=es/n;g.en++}
+ if(all){g.hold+=dt;g.lost=0}else{g.lost+=dt;if(g.lost>.2)g.hold=0}
+ if(g.hold>=cfg.hold){g.pass=true;g.done=true;g.tm=(t-g.st)*1000}}
+function pickPose(){const pool=POSES.map((p,i)=>i).filter(i=>{const p=POSES[i];return(cfg.pbias=='B'||p[2]==cfg.pbias)&&(cfg.plimbs=='AL'||!p[3])});
+ let i=pool[Math.floor(Math.random()*pool.length)];if(pool.length>1)while(i==G.lastPose)i=pool[Math.floor(Math.random()*pool.length)];G.lastPose=i;return i}
+
+// ---- turn prompts: windows are planned ahead so the obstacle scheduler can keep them clear ----
+const winEnd=s=>s+cfg.tDur+1.6+.6/(LV[G.level][0]*cfg.spd);
+function planNext(prevS){const base=cfg.tInt;const iv=cfg.turnMode=='random'?base*(1+(Math.random()*2-1)*cfg.tVar/100):base;const s=prevS+Math.max(iv,cfg.tDur+8);
+ const dir=cfg.tDir=='random'?(Math.random()<.5?'left':'right'):cfg.tDir;G.plan.push({s,e:winEnd(s),dir,fired:false,said2:false})}
+function turnStep(t){for(const w of G.plan)if(!w.fired&&t>=w.s){w.fired=true;G.act=w;G.tn++;P.ignore=true;P.settle=false;P.fs=0;speak('Turn '+w.dir);G.log.push([w.s.toFixed(2),'turn_prompt',w.dir,'','','',G.level,''].join(','));
+  if(G.tn<cfg.tMax)planNext(w.s)}
+ const a=G.act;if(a){if(!a.said2&&t>=a.s+cfg.tDur){a.said2=true;speak('Face the front')}if(t>=a.e)G.act=null}
+ G.plan=G.plan.filter(w=>w.e>t-1)}
+function place(tx,pre=0){for(let i=0;i<5;i++){let m=false;for(const w of G.plan)if(tx>w.s-1&&tx<w.e+pre){tx=w.e+pre+.05;m=true}if(!m)break}return tx}
+
+// ---- obstacle scheduling: every item has a fixed crossing time tx, so position is a function of time ----
+function pickLanes(){const Lv=LV[G.level];if(!cfg.tDodge)return[0,1,2];const sp=Math.random()<Lv[2]?2:1,l=Math.random()<.7?P.lane:Math.floor(Math.random()*3);
+ if(sp==2)return l==0?[0,1]:l==2?[1,2]:(Math.random()<.5?[0,1]:[1,2]);return[l]}
+function schedule(t){const Lv=LV[G.level],vz=Lv[0]*cfg.spd,gap=Math.max(1.2,Lv[1]/cfg.spd),look=Math.max(1.3/vz,cfg.gate?cfg.hold+3:0)+1.5,kinds=[];
+ if(cfg.tJump)kinds.push('box');if(cfg.tDuck)kinds.push('bar');if(cfg.tDodge)kinds.push('wall');
+ let guard=0;while(G.nextTx-t<look&&guard++<6){
+  if(cfg.gate>0&&G.since>=cfg.gate){const lead=cfg.hold+2.5,tx=place(Math.max(G.nextTx,t+1.3/vz,G.lastTx+cfg.hold+3.5),lead);
+   G.items.push({kind:'gate',tx,vz,pi:pickPose(),hold:0,lost:0,es:0,en:0,st:null,done:false,pass:false});G.since=0;G.lastTx=tx;G.nextTx=tx+gap+1;continue}
+  const tx=place(Math.max(G.nextTx,t+1.3/vz));
+  G.items.push({kind:kinds[Math.floor(Math.random()*kinds.length)],tx,vz,lanes:pickLanes(),ls:null,lc:null,jo:null,do:null});
+  G.since++;G.lastTx=tx;G.nextTx=tx+gap}}
+
+function outcome(v){G.win.push(v);if(G.win.length>=8){const r=G.win.reduce((a,b)=>a+b)/8;
+ if(cfg.adapt){if(r>=.85)G.level=Math.min(8,G.level+1);else if(r<=.6)G.level=Math.max(0,G.level-1)}G.maxL=Math.max(G.maxL,G.level);G.win=[]}}
+const fxOn=()=>!cfg.calm&&G.level<7;
+
+function resolve(t,dt){G.gate=null;
+ for(const it of [...G.items]){const tc=it.tx-t;
+  if(it.kind=='gate'){const lead=cfg.hold+2.5;
+   if(tc<=lead&&tc>=-.3){if(it.st==null)it.st=t;G.gate=it;if(!it.done)poseCheck(it,dt,t)}
+   if(tc<-.3){G.items.splice(G.items.indexOf(it),1);G.gs.n++;const me=it.en?it.es/it.en:null;
+    if(it.pass){G.gs.ok++;G.gs.tm.push(it.tm);if(fxOn()){G.pops.push({t});tone(700,.15,.15)}}if(me!=null)G.gs.err.push(me);
+    G.log.push([it.tx.toFixed(2),'pose_gate',POSES[it.pi][0].replace(/,/g,''),'',it.pass?'passed':'missed',it.pass?Math.round(it.tm):'',G.level,me==null?'':Math.round(me)].join(','))}
+   continue}
+  if(it.ls==null&&tc<=1.2/it.vz)it.ls=P.lane;
+  if(tc<=.45&&tc>=-.2){if(P.jump&&it.jo==null)it.jo=-tc*1000;if(P.duck&&it.do==null)it.do=-tc*1000}
+  if(tc<=0&&it.lc==null)it.lc=P.lane;
+  if(tc<-.2){G.items.splice(G.items.indexOf(it),1);
+   const lc=it.lc??P.lane,blocked=it.lanes.includes(lc),req=it.lanes.includes(it.ls??lc);let ok,how;
+   if(it.kind=='box'){ok=!blocked||it.jo!=null;how=blocked?'jump':req?'dodge':'free'}
+   else if(it.kind=='bar'){ok=!blocked||it.do!=null;how=blocked?'duck':req?'dodge':'free'}
+   else{ok=!blocked;how=req?'dodge':'free'}
+   const off=it.kind=='box'?it.jo:it.kind=='bar'?it.do:null;
+   G.log.push([it.tx.toFixed(2),it.kind,how,it.lanes.map(x=>x+1).join(' '),ok?'cleared':'hit',ok&&blocked&&off!=null?Math.round(off):'',G.level,(LV[G.level][0]*cfg.spd).toFixed(2)].join(','));
+   if(!req){G.free++;continue}
+   const s=G.st[it.kind];s.n++;if(ok){s.ok++;G.ok++;if(blocked&&off!=null)s.off.push(off);if(!blocked&&it.kind!='wall')G.alt++;if(fxOn()){G.pops.push({t});tone(520,.1,.12)}}
+   else{G.hit++;G.bump=t}
+   outcome(ok?1:0)}}}
+
+function play(dt){const ds=dt/1000;G.t+=ds;const t=G.t;if(t>=cfg.dur)return finish();
+ turnStep(t);const a=G.act;if(a){if(!P.settle&&t>=a.s+cfg.tDur)P.settle=true;if(P.ignore&&t>=a.s+cfg.tDur+1.6){P.ignore=false;P.rb=true}}
+ detect(ds,t);schedule(t);resolve(t,ds);
+ const inTurn=!!a&&t>=a.s&&t<a.e;G.dist+=LV[G.level][0]*cfg.spd*ds;if(!inTurn)G.obsT+=ds;G.sc+=LV[G.level][0]*cfg.spd*ds;
+ G.pops=G.pops.filter(p=>t-p.t<.5)}
+
+function toTry(){G.state='try';G.tm=0;baseline()}
+function toCount(){G.state='count';G.tm=0;$('#skip').style.display='none'}
+function startPlay(){const iv=cfg.tInt;G={...G,state:'play',t:0,items:[],pops:[],log:[],plan:[],act:null,tn:0,ok:0,hit:0,free:0,alt:0,level:cfg.lvl,maxL:cfg.lvl,win:[],since:0,lastTx:0,nextTx:0,dist:0,obsT:0,sc:0,bump:-9,gate:null,lastPose:-1,
+  st:{box:{n:0,ok:0,off:[]},bar:{n:0,ok:0,off:[]},wall:{n:0,ok:0,off:[]}},gs:{n:0,ok:0,tm:[],err:[]}};
+ G.nextTx=1.3/(LV[G.level][0]*cfg.spd)+1;
+ if(cfg.turnMode!='off'&&cfg.tMax>0){const s=cfg.turnMode=='random'?iv*(1+(Math.random()*2-1)*cfg.tVar/100):iv;
+  G.plan.push({s:Math.max(s,cfg.tDur+8),e:winEnd(Math.max(s,cfg.tDur+8)),dir:cfg.tDir=='random'?(Math.random()<.5?'left':'right'):cfg.tDir,fired:false,said2:false})}
+ P.ignore=false;P.settle=false;P.offT=0;$('#skip').style.display='none';msg('')}
+
+let last=performance.now();
+function update(now){const dt=Math.min(now-last,100);last=now;const s=G.state;
+ if(s=='frame'){G.tm+=dt;const ok=reqKeys().every(k=>{const q=T[k];return q.vis>.5&&q.x>.03&&q.x<.97&&q.y>.02&&q.y<.98});G.ok=ok?G.ok+dt:0;
+  msg(`Step back until your shoulders${cfg.upper?'':' and hips'} show green. Hold still.`,G.ok/1500);if(G.ok>=1500)toTry()}
+ else if(s=='try'){G.tm+=dt;detect(dt/1000,G.tm/1000);G.sc+=.25*dt/1000;msg(`Try it: jump, duck and lean or step sideways. ${Math.max(1,Math.ceil((10000-G.tm)/1000))}`,G.tm/10000);if(G.tm>=10000)toCount()}
+ else if(s=='count'){G.tm+=dt;detect(dt/1000,G.tm/1000);G.sc+=.25*dt/1000;msg(String(Math.max(1,Math.ceil((3000-G.tm)/1000))));if(G.tm>=3000)startPlay()}
+ else if(s=='play')play(dt)}
+
+// ---- drawing ----
+const K=z=>1/(1+3.2*z),HY=()=>H*.34,GY=()=>H*.84,LW=()=>Math.min(W*.22,H*.3);
+function figure(cx,top,hh,C,live){const sw=hh*.12,sy=top+hh*.2,hy=top+hh*.55,hw=hh*.06,ua=hh*.17,fa=hh*.16,th=hh*.22,sh=hh*.22,d=Math.PI/180;
+ ctx.lineCap='round';ctx.lineWidth=Math.max(3,hh*.045);
+ const line=(pts,c)=>{ctx.strokeStyle=c;ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke()};
+ line([[cx,top+hh*.16],[cx,hy]],'#f4faf766');line([[cx-sw,sy],[cx+sw,sy]],'#f4faf766');
+ ctx.beginPath();ctx.arc(cx,top+hh*.08,hh*.07,0,6.3);ctx.strokeStyle='#f4faf766';ctx.stroke();
+ for(const s of[-1,1]){const p=s<0?'l':'r',kA=C[p+'sh'],kE=C[p+'el'],kH=C[p+'hp'];
+  const th1=(kA!=null?kA:15)*d,S=[cx+s*sw,sy],E=[S[0]+s*Math.sin(th1)*ua,S[1]+Math.cos(th1)*ua],Wr=[E[0]+s*Math.sin(th1)*fa,E[1]+Math.cos(th1)*fa];
+  const armOk=live?(live[p+'sh']!==false&&live[p+'el']!==false):false;
+  line([S,E,Wr],kA!=null?(armOk?'#5fd3b0':'#ffcf5c'):'#f4faf744');
+  const ph=(kH!=null?kH:5)*d,Hp=[cx+s*hw,hy],Kn=[Hp[0]+s*Math.sin(ph)*th,Hp[1]+Math.cos(ph)*th],An=[Kn[0]+s*Math.sin(ph)*sh,Kn[1]+Math.cos(ph)*sh];
+  line([Hp,Kn,An],kH!=null?(live&&live[p+'hp']!==false?'#5fd3b0':'#ffcf5c'):'#f4faf744')}}
+
+function drawItem(it,t){const z=(it.tx-t)*it.vz;if(z>1.2||z<-.12)return;const k=K(z),y=HY()+(GY()-HY())*k,lw=LW()*k,cx=W/2;
+ ctx.globalAlpha=z<0?Math.max(.2,1+z*6):Math.min(1,(1.2-z)*5);
+ if(it.kind=='gate'){const xl=cx-1.5*lw,w=3*lw;ctx.strokeStyle=COL.gate;ctx.lineWidth=Math.max(3,lw*.16);ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(xl,y);ctx.lineTo(xl,y-1.7*lw);ctx.lineTo(xl+w,y-1.7*lw);ctx.lineTo(xl+w,y);ctx.stroke();
+  ctx.fillStyle=COL.gate;ctx.font=`800 ${lw*.4}px Nunito,sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('POSE',cx,y-1.7*lw-lw*.3);ctx.globalAlpha=1;return}
+ const l0=it.lanes[0],l1=it.lanes[it.lanes.length-1],xl=cx+(l0-1.5)*lw+lw*.08,w=(l1-l0+1)*lw-lw*.16;ctx.fillStyle=COL[it.kind];
+ if(it.kind=='box'){ctx.fillRect(xl,y-.5*lw,w,.5*lw)}
+ else if(it.kind=='bar'){ctx.fillRect(xl,y-1.25*lw,w,.28*lw);ctx.fillRect(xl,y-1.25*lw,lw*.1,1.25*lw);ctx.fillRect(xl+w-lw*.1,y-1.25*lw,lw*.1,1.25*lw)}
+ else{ctx.fillRect(xl,y-1.5*lw,w,1.5*lw)}
+ ctx.fillStyle='#12313b';ctx.font=`800 ${lw*.35}px Nunito,sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillText(GLY[it.kind],xl+w/2,it.kind=='box'?y-.25*lw:it.kind=='bar'?y-1.11*lw:y-.75*lw);ctx.globalAlpha=1}
+
+function draw(){ctx.fillStyle='#0e2a33';ctx.fillRect(0,0,W,H);const s=G.state;if(s=='idle'||s=='done')return;
+ if(s=='frame'){if(cfg.cam&&vid.readyState>1){ctx.save();ctx.translate(W,0);ctx.scale(-1,1);ctx.globalAlpha=.3;ctx.drawImage(vid,0,0,W,H);ctx.restore()}
+  for(const k of reqKeys()){const q=T[k];ctx.beginPath();ctx.arc(q.x*W,q.y*H,Math.min(W,H)*.025,0,6.3);ctx.fillStyle=q.vis>.5?'#5fd3b0':'#ff7a6b';ctx.fill()}return}
+ const lw0=LW(),t=G.t||0,hy=HY(),gy=GY();
+ ctx.fillStyle='#123846';ctx.fillRect(0,hy,W,H-hy);
+ const edge=(lane,z)=>W/2+lane*lw0*K(z),yy=z=>hy+(gy-hy)*K(z);
+ ctx.fillStyle='#1d4553';ctx.beginPath();ctx.moveTo(edge(-1.5,1.3),yy(1.3));ctx.lineTo(edge(1.5,1.3),yy(1.3));ctx.lineTo(edge(1.5,-.12),yy(-.12));ctx.lineTo(edge(-1.5,-.12),yy(-.12));ctx.fill();
+ ctx.strokeStyle='#5fd3b0';ctx.lineWidth=2;for(const l of[-1.5,-.5,.5,1.5]){ctx.globalAlpha=Math.abs(l)>1?.8:.3;ctx.beginPath();ctx.moveTo(edge(l,1.3),yy(1.3));ctx.lineTo(edge(l,-.12),yy(-.12));ctx.stroke()}ctx.globalAlpha=1;
+ ctx.fillStyle='#f4faf71a';for(let i=0;i<10;i++){const z=((i*.13-G.sc)%1.3+1.3)%1.3,kk=K(z);ctx.fillRect(edge(-1.5,z),yy(z),3*lw0*kk,Math.max(2,5*kk))}
+ const items=(G.items||[]).slice().sort((a,b)=>b.tx-a.tx);for(const it of items)drawItem(it,t);
+ // player avatar
+ A.h+=((P.duck?.55:1)-A.h)*.25;A.up+=((P.jump?.75:0)-A.up)*.3;
+ const ax=W/2+(P.lane-1)*lw0,u=lw0,top=gy-A.up*u;
+ ctx.fillStyle='#5fd3b01f';ctx.fillRect(W/2+(P.lane-1.5)*lw0,gy-1.6*u,lw0,1.6*u);
+ ctx.fillStyle='#0006';ctx.beginPath();ctx.ellipse(ax,gy+4,u*.3,u*.08,0,0,6.3);ctx.fill();
+ ctx.lineCap='round';ctx.strokeStyle='#5fd3b0';ctx.lineWidth=u*.3;ctx.beginPath();ctx.moveTo(ax,top);ctx.lineTo(ax,top-A.h*u*.95);ctx.stroke();
+ ctx.fillStyle='#f4faf7';ctx.beginPath();ctx.arc(ax,top-A.h*u*1.2,u*.2,0,6.3);ctx.fill();
+ if(!cfg.calm)for(const p of G.pops){const a=(t-p.t)/.5;ctx.globalAlpha=Math.max(0,1-a);ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.beginPath();ctx.arc(ax,top-u*.6,u*(.5+a),0,6.3);ctx.stroke();ctx.globalAlpha=1}
+ if(cfg.cam&&vid.readyState>1){ctx.save();ctx.translate(138,52);ctx.scale(-1,1);ctx.globalAlpha=.85;ctx.drawImage(vid,0,0,128,96);ctx.restore()}
+ if(s=='play'){
+  if(!cfg.calm&&t-G.bump<.4){ctx.fillStyle=`rgba(255,122,107,${.25*(1-(t-G.bump)/.4)})`;ctx.fillRect(0,0,W,H)}
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  const a=G.act;if(a&&t<a.s+cfg.tDur+1.5){const turning=t<a.s+cfg.tDur;ctx.fillStyle='#ffcf5c';ctx.font=`800 ${H*.12}px Nunito,sans-serif`;
+   ctx.fillText(turning?(a.dir=='left'?'⬅ Turn left':'Turn right ➡'):'Face the front',W/2,H*.2)}
+  const g=G.gate;if(g){const C=POSES[g.pi][1],ch=H*.3,cw=ch*.8,cx=W/2,cy=H*.07;ctx.fillStyle='#0e2a33dd';ctx.fillRect(cx-cw/2,cy,cw,ch+34);
+   figure(cx,cy+6,ch,C,g.live);ctx.fillStyle='#f4faf7';ctx.font=`700 ${Math.max(12,H*.035)}px Nunito,sans-serif`;ctx.fillText(POSES[g.pi][0],cx,cy+ch+8);
+   ctx.fillStyle='#fff3';ctx.fillRect(cx-cw/2+8,cy+ch+22,cw-16,6);ctx.fillStyle='#5fd3b0';ctx.fillRect(cx-cw/2+8,cy+ch+22,(cw-16)*Math.min(1,g.hold/cfg.hold),6)}
+  if(P.lost>1.5){ctx.fillStyle='#ffcf5c';ctx.font='700 18px Nunito,sans-serif';ctx.fillText('Step back into view',W/2,H*.62)}
+  const left=Math.max(0,cfg.dur-t);$('#tm').textContent=Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');$('#sc').textContent='⭐ '+G.ok}}
+
+function loop(now){requestAnimationFrame(loop);
+ try{if(pose&&vid.readyState>=2&&vid.currentTime!==loop.lt&&G.state!='idle'&&G.state!='done'){loop.lt=vid.currentTime;const r=pose.detectForVideo(vid,now);track(r.landmarks&&r.landmarks[0],now)}
+ update(now);draw()}catch(e){console.error(e);msg('Error: '+e.message)}}
+requestAnimationFrame(loop);
+
+async function begin(){cfg=readCfg();
+ for(const k of ['lvl','spd','dur','tInt','tVar','tDur','tMax','hold','gate'])cfg[k]=+cfg[k];
+ cfg.jthr=+cfg.jstyle;cfg.dthr=+cfg.dstyle;cfg.ddist=+cfg.ddist;
+ if(!cfg.tJump&&!cfg.tDuck&&!cfg.tDodge){$('#status').textContent='Tick at least one obstacle type.';return}
+ cfg.tDur=Math.max(3,Math.min(10,cfg.tDur||5));cfg.tInt=Math.max(cfg.tInt||30,cfg.tDur+8);
+ try{localStorage.setItem('bodyRunnerCfg',JSON.stringify(readCfg()))}catch(e){}
+ ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+ try{if(!vid.srcObject){vid.srcObject=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:'user'},audio:false});await vid.play();fit()}}
+ catch(e){$('#status').textContent='Camera not available. Allow camera access and use https.';return}
+ $('#setup').classList.remove('on');$('#hud').style.display='flex';$('#skip').style.display='';$('#tm').textContent='';$('#sc').textContent='';
+ G={state:'frame',tm:0,ok:0,items:[],pops:[],sc:0,t:0,plan:[],act:null,bump:-9,gate:null}}
+$('#go').onclick=begin;
+$('#skip').onclick=()=>{if(G.state=='frame')toTry();else if(G.state=='try')toCount()};
+const pause=()=>{if(G.state=='play'){G.state='pause';msg('Paused');$('#pause').textContent='Resume'}else if(G.state=='pause'){G.state='play';msg('');$('#pause').textContent='Pause'}};
+$('#pause').onclick=pause;addEventListener('keydown',e=>{if(e.key=='Escape')pause()});
+function home(){G={state:'idle'};msg('');try{speechSynthesis.cancel()}catch(e){}$('#hud').style.display='none';$('#results').classList.remove('on');$('#setup').classList.add('on');$('#pause').textContent='Pause'}
+$('#quit').onclick=home;$('#again').onclick=home;
+
+const mean=a=>a.length?a.reduce((x,y)=>x+y)/a.length:null;
+function finish(){G.state='done';msg('');try{speechSynthesis.cancel()}catch(e){}$('#hud').style.display='none';
+ const f=(v,u='')=>v==null?'n/a':Math.round(v)+u,pc=x=>x.n?Math.round(100*x.ok/x.n)+'% ('+x.ok+' of '+x.n+')':'n/a',req=G.ok+G.hit,rows=[];
+ rows.push(['Obstacles that needed an action',req],['Cleared',req?Math.round(100*G.ok/req)+'% ('+G.ok+')':'n/a'],['Hit',G.hit]);
+ if(cfg.tJump)rows.push(['Boxes (jump) cleared',pc(G.st.box)],['Jump timing vs obstacle (negative = early)',f(mean(G.st.box.off),' ms')]);
+ if(cfg.tDuck)rows.push(['Bars (duck) cleared',pc(G.st.bar)],['Duck timing vs obstacle (negative = early)',f(mean(G.st.bar.off),' ms')]);
+ if(cfg.tDodge)rows.push(['Walls (dodge) cleared',pc(G.st.wall)]);
+ if(cfg.tDodge&&(cfg.tJump||cfg.tDuck))rows.push(['Boxes or bars dodged instead',G.alt]);
+ rows.push(['Obstacles already in a free lane',G.free],['Highest level reached',G.maxL],['Course distance (arbitrary units)',G.dist.toFixed(1)],['Obstacle time (excludes turns)',Math.round(G.obsT)+' s of '+cfg.dur+' s']);
+ if(cfg.gate>0)rows.push(['Pose gates passed',pc(G.gs)],['Mean time to match pose',f(mean(G.gs.tm),' ms')],['Mean angle error at gates',f(mean(G.gs.err),'°')]);
+ if(cfg.turnMode!='off')rows.push(['Turn prompts given (not scored)',G.tn]);
+ $('#rs').innerHTML=rows.map(r=>`<span>${r[0]}</span><b>${r[1]}</b>`).join('');$('#results').classList.add('on')}
+$('#csv').onclick=()=>{const t='time_s,event,detail,lanes,result,timing_ms,level,course_speed_or_angle_error\n'+G.log.join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='body-runner-session.csv';a.click()};
+</script></body></html>
